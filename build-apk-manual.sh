@@ -10,7 +10,7 @@ sed 's/<manifest /<manifest package="com.yaga.gamebooster" /' $APP/app/src/main/
 $BT/aapt2 compile --dir $APP/app/src/main/res -o $OUT/compiled/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $SDK/platforms/android-34/android.jar \
   --manifest $OUT/AndroidManifest.xml --java $OUT/gen \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 4 --version-name 0.3.1 \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 5 --version-name 0.4.0 \
   $OUT/compiled/res.zip
 ~/workspace/toolchain/kotlinc/bin/kotlinc -jvm-target 17 \
   -classpath $SDK/platforms/android-34/android.jar \

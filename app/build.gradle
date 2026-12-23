@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.yaga.gamebooster'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.yaga.gamebooster'
+        minSdk 26
+        targetSdk 34
+        versionCode 5
+        versionName '0.4.0'
+    }
+
+    signingConfigs {
+        // Play Store upload key: set env vars YAGA_KEYSTORE, YAGA_KEYSTORE_PASS,
+        // YAGA_KEY_ALIAS, YAGA_KEY_PASS. Without them release falls back to debug
+        // signing (NOT accepted by Play Store — user must create/keep upload keystore).
+        release {
+            if (System.getenv('YAGA_KEYSTORE')) {
+                storeFile file(System.getenv('YAGA_KEYSTORE'))
+                storePassword System.getenv('YAGA_KEYSTORE_PASS')
+                keyAlias System.getenv('YAGA_KEY_ALIAS')
+                keyPassword System.getenv('YAGA_KEY_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig System.getenv('YAGA_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    packaging {
+        resources {
+            excludes += ['/META-INF/{AL2.0,LGPL2.1}']
+        }
+    }
+}
+
+dependencies {
+    // No third-party SDKs, no analytics, no tracking — Kotlin stdlib only.
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.20'
+}

@@ -77,3 +77,20 @@ User will send more ideas (written via ChatGPT) — add then.
 
 ## License
 Open source under the MIT License — see [LICENSE](LICENSE). Source: https://github.com/vinaybusiness864-web/yaga-game-booster
+
+## v0.4.0 (2026-12-23) — Production / Play Store prep
+- Proper Gradle Android project: `settings.gradle`, root `build.gradle` (AGP 8.5.2,
+  Kotlin 2.0.20), `app/build.gradle` (compileSdk/targetSdk 34, minSdk 26,
+  versionCode 5, versionName 0.4.0), `gradle.properties`, ProGuard rules, `.gitignore`.
+- Build with Gradle: `gradle :app:assembleRelease :app:bundleRelease`
+  (needs JDK 17 + Android SDK 34; set `sdk.dir` in `local.properties`).
+  Manual fallback: `bash build-apk-manual.sh` → `~/workspace/yaga-game-booster.apk`.
+- Release signing: set env `YAGA_KEYSTORE`, `YAGA_KEYSTORE_PASS`, `YAGA_KEY_ALIAS`,
+  `YAGA_KEY_PASS` to sign with your Play upload keystore. Without them, release is
+  debug-signed (installable for testing, NOT accepted by Play Store).
+  **Create and safely keep your own upload keystore — losing it blocks updates.**
+- `PRIVACY_POLICY.md`: no data collection, no third-party sharing, permissions
+  explained (English + Hinglish). Host this at a public URL for Play listing.
+- `docs/PLAY_STORE.md`: listing draft (title, descriptions, category, Data Safety
+  answers = no data collected/shared, assets checklist).
+- All v0.3.1 features/GUI/logo/security unchanged.
