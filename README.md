@@ -1,2 +1,49 @@
-# yaga-game-booster
-YAGA Game Booster — voice changer, gaali beep, FPS meter, soundboard for Android gamers
+# YAGA Game Booster + Voice Changer
+
+Android APK for Vihan (Samsung A17 / SM-A176B), Roblox focus.
+Package `com.yaga.gamebooster`, version 0.1.0, min API 26, target API 34, debug-signed.
+
+Build: `bash build-apk-manual.sh` (uses ~/workspace/toolchain: JDK 17, Android SDK 34, kotlinc).
+Output: `~/workspace/yaga-game-booster.apk`
+
+## Features
+- Live stats: RAM, storage, battery, display Hz, own rendering FPS.
+- Boost: clears own cache, kills own background processes, GC; buttons for Roblox launch,
+  Samsung Device Care, DND settings, Battery settings; pre-game checklist.
+- FPS overlay (SYSTEM_ALERT_WINDOW): draggable, long-press to close.
+  Display refresh-rate based estimate, labeled in-overlay.
+- Voice changer: record (max 60s), effects Normal/Baby/Girl/Deep/Horror(echo)/Robot(ring-mod)/Chipmunk,
+  playback, save WAV to Downloads/YAGA + share. Live mic-to-speaker mode with effect.
+- Floating soundboard overlay: synthesized Horn/Drum/Bell/Laser/Boing/Clap/Laugh + recorded voice.
+
+## Honest Android limits (also stated in-app)
+- No normal app can inject changed voice into Roblox's mic (Samsung Sound Assistant is system-level).
+  Live mode and soundboard are speaker-to-mic: sound plays on speaker, mic picks it up.
+- No app can truly kill other apps or read Roblox's internal FPS; overlay FPS is a display estimate.
+  Device Care button is provided for real background cleanup.
+
+## v2 ideas
+User will send more ideas (written via ChatGPT) — add then.
+
+## v0.2.0 (2026-12-23)
+- Gaali Bleep: prominent saved ON/OFF toggle (default ON). Simultaneous speech recognition
+  while recording/live; multilingual profanity patterns (Hindi/Hinglish, Marathi, Punjabi,
+  Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Urdu, English, Spanish, Portuguese,
+  French, German, Italian, Russian, Arabic, Japanese, Korean, Chinese; native + Roman),
+  fuzzy matching (squeezed repeats, contains, edit distance), custom user word list
+  (any script, saved on-device), 21 recognizer language options, 1kHz beep replacement,
+  manual-transcript fallback, live ~2.5s delayed bleep (beta) + push-to-bleep.
+  Detection depends on phone recognizer language/accent support; not 100%.
+- Themes inspired by user reference photos (mood only, photos not embedded):
+  Golden Divine, Ghost Teal, Crimson Alien; saved preference; animated Arc Reactor
+  with color lab (prototype merge).
+- Prototype merge: network latency test (user-triggered only), game profiles
+  (Roblox/BGMI/Free Fire/Minecraft/CODM/Genshin), gaming toolkit quick actions,
+  battery temp/CPU cores in stats.
+- Voice effects added: Radio, Alien, Bright + generic style presets
+  (Deep Hero, Villain, Announcer, Anime Hero, Radio RJ, Old Man) — styles only,
+  no real-person voice cloning.
+- Security: permissions only RECORD_AUDIO, INTERNET (latency test), SYSTEM_ALERT_WINDOW
+  (optional overlays), KILL_BACKGROUND_PROCESSES (own processes). No analytics/tracking/
+  third-party SDKs, no accessibility, cleartext traffic disabled, services not exported,
+  in-app privacy card. Voice never leaves the phone (on-device recognizer).
