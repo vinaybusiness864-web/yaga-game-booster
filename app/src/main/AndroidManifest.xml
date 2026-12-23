@@ -16,7 +16,7 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
-    <application android:label="YAGA Game Booster" android:icon="@drawable/ic_launcher"
+    <application android:label="YAGA Game Booster" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.YagaBooster" android:allowBackup="false"
         android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true"
@@ -26,6 +26,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AdminActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".OverlayService" android:exported="false" />
         <service android:name=".SoundboardService" android:exported="false" />
     </application>

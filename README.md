@@ -47,3 +47,23 @@ User will send more ideas (written via ChatGPT) — add then.
   (optional overlays), KILL_BACKGROUND_PROCESSES (own processes). No analytics/tracking/
   third-party SDKs, no accessibility, cleartext traffic disabled, services not exported,
   in-app privacy card. Voice never leaves the phone (on-device recognizer).
+
+## v0.3.0 (2026-12-23)
+- 👑 Admin Panel (owner control, in-app): PIN-protected (first-time setup, change PIN;
+  PIN stored only as salted SHA-256 hash on-device, never plain text, never exported).
+  Feature toggles (gaali beep default, live mode, soundboard, FPS overlay),
+  per-effect voice enable/disable, custom bleep word manager (add/remove/export),
+  recognizer language default, theme + Arc Reactor color defaults,
+  local-only usage stats (recordings/beeps/boosts) with reset,
+  app info (version, permission status, app storage), clear cache/recordings,
+  settings export/import as JSON (Downloads/YAGA + share / file picker; PIN excluded).
+  Open: main screen → 👑 ADMIN PANEL card → "Admin Panel Kholo" → set/enter PIN.
+- User logo (green glass folder + chibi couple + mic + Y) as launcher icon:
+  adaptive icon (mipmap-anydpi-v26, black background, safe-zone foreground) +
+  legacy mipmap PNGs (mdpi–xxxhdpi) + in-app header/admin header image
+  (res/drawable-nodpi/yaga_logo.png). Note: binary PNGs cannot go through the
+  GitHub snapshot push (UTF-8 only), so icon PNGs live locally / in the APK.
+- Security unchanged: permissions only RECORD_AUDIO, INTERNET (latency test),
+  SYSTEM_ALERT_WINDOW (optional overlays), KILL_BACKGROUND_PROCESSES (own).
+  No analytics/tracking/third-party SDKs, no accessibility, cleartext off,
+  services/activities not exported (except launcher), voice stays on-device.

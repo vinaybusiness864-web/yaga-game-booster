@@ -82,7 +82,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var recordBtn: Button
     private lateinit var liveBtn: Button
-    private val effectButtons = mutableListOf<Button>()
+    private val effectButtons = mutableListOf<Pair<VoiceEffect, Button>>()
     private var selectedEffect = VoiceEffect.BABY
 
     @Volatile private var recording = false
@@ -145,6 +145,12 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
             setPadding(dp(18), dp(22), dp(18), dp(28))
         }
+        root.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.yaga_logo)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) }
+            contentDescription = "YAGA logo"
+        })
         root.addView(TextView(this).apply {
             text = "👑 YAGA"; textSize = 15f; setTextColor(gold)
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD); letterSpacing = 0.35f
@@ -160,7 +166,10 @@ class MainActivity : Activity() {
 
         // ---- Arc Reactor + Themes ----
         val reactor = ArcReactorView(this).apply {
-            coreColor = goldBright
+            coreColor = try {
+                Color.parseColor(getSharedPreferences("yaga", MODE_PRIVATE)
+                    .getString("reactor_color", null) ?: theme.bright)
+            } catch (e: Exception) { goldBright }
             layoutParams = LinearLayout.LayoutParams(-1, dp(190))
         }
         root.addView(reactor)
@@ -180,6 +189,8 @@ class MainActivity : Activity() {
                "Red" to "#FF1744", "Green" to "#00E676").forEach { (label, hex) ->
             colorRow.addView(ghostButton("● $label") {
                 reactor.coreColor = Color.parseColor(hex)
+                getSharedPreferences("yaga", MODE_PRIVATE).edit()
+                    .putString("reactor_color", hex).apply()
                 status("⚛ Arc Reactor rang: $label")
             }, weight())
         }
@@ -269,11 +280,13 @@ class MainActivity : Activity() {
         // ---- Voice changer ----
         val voiceCard = card(root, "🎙 VOICE CHANGER")
         voiceCard.addView(note("Pehle record karo, effect chuno, play karo — save/share bhi hoga. Sach: koi normal app Roblox ke mic ke andar direct voice nahi badal sakti (Samsung wala system-level tha). Live mode mein changed voice speaker se niklegi; headphones lagao warna feedback (seeti) hogi."))
+        val disabledFx = getSharedPreferences("yaga", MODE_PRIVATE)
+            .getStringSet("disabled_effects", emptySet())!!
         var chipRow: LinearLayout? = null
-        VoiceEffect.values().forEachIndexed { i, fx ->
+        VoiceEffect.values().filter { it.name !in disabledFx }.forEachIndexed { i, fx ->
             if (i % 4 == 0) chipRow = hRow(voiceCard)
             val b = ghostButton(fx.label) { selectEffect(fx) }
-            effectButtons.add(b)
+            effectButtons.add(fx to b)
             chipRow!!.addView(b, weight())
         }
         recordBtn = goldButton("⏺ Record Karo") { toggleRecord() }
@@ -396,19 +409,26 @@ class MainActivity : Activity() {
             "• 🌐 Internet — SIRF latency test button dabane pe (1.1.1.1 se connect karke ms napta hai), aur kuch nahi bhejta\n\n" +
             "Tumhari voice phone se bahar kahin nahi jaati. Gaali detection phone ke apne speech recognizer se hota hai. Custom words aur theme sirf phone ke andar save hote hain. Koi accessibility permission nahi, koi data collection nahi."))
 
+        // ---- Admin Panel (owner control) ----
+        val adminCard = card(root, "👑 ADMIN PANEL")
+        adminCard.addView(note("Boss ka full control room — PIN se khulta hai. Feature toggles, voice effects on/off, custom words, theme/language defaults, usage stats, settings export/import, sab yahin se."))
+        adminCard.addView(goldButton("👑 Admin Panel Kholo") {
+            startActivity(Intent(this, AdminActivity::class.java))
+        })
+
         statusText = TextView(this).apply {
             text = "Ready hai Boss 👑"; setTextColor(goldBright); textSize = 14f
             gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0)
         }
         root.addView(statusText)
         root.addView(TextView(this).apply {
-            text = "YAGA Game Booster v0.2.0 • Made for Boss"
+            text = "YAGA Game Booster v0.3.0 • Made for Boss"
             setTextColor(textDim); textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
         })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) })
-        selectEffect(VoiceEffect.BABY)
-        selectBleepLang("hi-IN")
+        selectEffect(if (VoiceEffect.BABY.name !in disabledFx) VoiceEffect.BABY else VoiceEffect.values().firstOrNull { it.name !in disabledFx } ?: VoiceEffect.NORMAL)
+        selectBleepLang(getSharedPreferences("yaga", MODE_PRIVATE).getString("bleep_locale", "hi-IN") ?: "hi-IN")
         startFpsMeter()
         refreshStats()
     }
@@ -580,6 +600,7 @@ class MainActivity : Activity() {
                 am.killBackgroundProcesses(packageName)
             } catch (e: Exception) {}
             System.gc()
+            bumpStat("stat_boosts")
             val mb = freed / (1024.0 * 1024)
             handler.post {
                 status("⚡ Boost done! %.1f MB cache saaf, memory free. Ab Roblox khelo Boss 🎮".format(mb))
@@ -625,6 +646,9 @@ class MainActivity : Activity() {
     }
 
     private fun startOverlay() {
+        if (!adminEnabled("admin_fps_enabled")) {
+            toast("⚡ FPS Overlay Admin Panel se band hai Boss"); return
+        }
         if (!Settings.canDrawOverlays(this)) {
             toast("Pehle overlay permission do Boss")
             try {
@@ -642,8 +666,8 @@ class MainActivity : Activity() {
     // ---------- Voice changer ----------
     private fun selectEffect(fx: VoiceEffect) {
         selectedEffect = fx
-        effectButtons.forEachIndexed { i, b ->
-            val active = VoiceEffect.values()[i] == fx
+        effectButtons.forEach { (efx, b) ->
+            val active = efx == fx
             b.setTextColor(if (active) Color.BLACK else goldBright)
             b.background = GradientDrawable().apply {
                 if (active) colors = intArrayOf(Color.parseColor(theme.gradA), Color.parseColor(theme.gradB))
@@ -702,6 +726,7 @@ class MainActivity : Activity() {
             val all = ShortArray(total)
             var off = 0
             for (c in chunks) { c.copyInto(all, off); off += c.size }
+            if (total > 0) bumpStat("stat_recordings")
             recordedPcm = all
             bleepedPcm = null
             savedUri = null
@@ -765,6 +790,9 @@ class MainActivity : Activity() {
     }
 
     private fun startSoundboard() {
+        if (!adminEnabled("admin_soundboard_enabled")) {
+            toast("🎛 Soundboard Admin Panel se band hai Boss"); return
+        }
         if (!Settings.canDrawOverlays(this)) {
             toast("Pehle overlay permission do Boss")
             try {
@@ -827,6 +855,8 @@ class MainActivity : Activity() {
     // ---------- Gaali Bleep ----------
     private fun selectBleepLang(code: String) {
         bleepLocale = code
+        getSharedPreferences("yaga", MODE_PRIVATE).edit()
+            .putString("bleep_locale", code).apply()
         langButtons.forEachIndexed { i, b ->
             val active = langOptions[i].second == code && (i == 0 || langOptions[i - 1].second != code || code != "hi-IN")
             val isActive = langOptions[i].second == code && (code != "hi-IN" || i == 0)
@@ -956,6 +986,7 @@ class MainActivity : Activity() {
             return
         }
         bleepedPcm = GaaliBleep.bleep(pcm, hits)
+        repeat(hits.size) { bumpStat("stat_beeps") }
         val masked = hits.map { it.word }.distinct()
             .joinToString(", ") { it.take(1) + "***" }
         status("🔇 ${hits.size} jagah beep lag gaya ($source): $masked — ab Bleeped Play dabao")
@@ -976,7 +1007,18 @@ class MainActivity : Activity() {
         savePcm(pcm, "bleeped")
     }
 
+    private fun adminEnabled(key: String) =
+        getSharedPreferences("yaga", MODE_PRIVATE).getBoolean(key, true)
+
+    private fun bumpStat(key: String) {
+        val pr = getSharedPreferences("yaga", MODE_PRIVATE)
+        pr.edit().putInt(key, pr.getInt(key, 0) + 1).apply()
+    }
+
     private fun toggleLive() {
+        if (!live && !adminEnabled("admin_live_enabled")) {
+            toast("🎧 Live Mode Admin Panel se band hai Boss"); return
+        }
         if (live) {
             live = false
             stopRecognizer()

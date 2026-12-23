@@ -5,17 +5,17 @@ SDK=~/workspace/toolchain/android-sdk
 BT=$SDK/build-tools/34.0.0
 APP=~/workspace/yaga-game-booster
 OUT=/tmp/yaga-booster-build
-rm -rf $OUT; mkdir -p $OUT/compiled $OUT/classes $OUT/dex
+rm -rf $OUT; mkdir -p $OUT/compiled $OUT/classes $OUT/dex $OUT/gen
 sed 's/<manifest /<manifest package="com.yaga.gamebooster" /' $APP/app/src/main/AndroidManifest.xml > $OUT/AndroidManifest.xml
 $BT/aapt2 compile --dir $APP/app/src/main/res -o $OUT/compiled/res.zip
 $BT/aapt2 link -o $OUT/unsigned.apk -I $SDK/platforms/android-34/android.jar \
-  --manifest $OUT/AndroidManifest.xml \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 0.2.0 \
+  --manifest $OUT/AndroidManifest.xml --java $OUT/gen \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 3 --version-name 0.3.0 \
   $OUT/compiled/res.zip
 ~/workspace/toolchain/kotlinc/bin/kotlinc -jvm-target 17 \
   -classpath $SDK/platforms/android-34/android.jar \
   -d $OUT/classes.jar \
-  $APP/app/src/main/java/com/yaga/gamebooster/*.kt
+  $APP/app/src/main/java/com/yaga/gamebooster/*.kt $OUT/gen/com/yaga/gamebooster/R.java
 $BT/d8 --min-api 26 --lib $SDK/platforms/android-34/android.jar \
   --output $OUT/dex $OUT/classes.jar ~/workspace/toolchain/kotlinc/lib/kotlin-stdlib.jar
 cd $OUT/dex && zip -q $OUT/unsigned.apk classes.dex
