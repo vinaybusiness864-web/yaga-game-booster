@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         applyThemeColors()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background = glassBackdrop()
             setPadding(dp(18), dp(22), dp(18), dp(28))
         }
         root.addView(android.widget.ImageView(this).apply {
@@ -252,6 +252,118 @@ class MainActivity : Activity() {
             }, weight())
         }
 
+
+        // ---- My Games (user-added) ----
+        val myCard = card(root, "🕹 MERE GAMES (Add Game)")
+        myCard.addView(note("Koi bhi installed game/app yahan add karo — list app ke andar save rahegi. Game tap karte hi booster options (FPS overlay / Soundboard / Gaali Bleep) us game ki setting se lag ke game khulega. ✕ se game hata sakte ho."))
+        val myList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        myCard.addView(myList)
+        fun myGames(): MutableSet<String> = getSharedPreferences("yaga", MODE_PRIVATE)
+            .getStringSet("my_games", emptySet())!!.toMutableSet()
+        fun saveMyGames(set: Set<String>) = getSharedPreferences("yaga", MODE_PRIVATE)
+            .edit().putStringSet("my_games", set).apply()
+        lateinit var refreshMyGames: () -> Unit
+        refreshMyGames = {
+            myList.removeAllViews()
+            val set = myGames().sortedBy { it.substringAfter("|").lowercase() }
+            if (set.isEmpty()) myList.addView(note("Abhi koi game add nahi hai Boss — neeche se pehla game add karo 👇"))
+            set.forEach { entry ->
+                val pkg = entry.substringBefore("|"); val label = entry.substringAfter("|", pkg)
+                val pr = getSharedPreferences("yaga", MODE_PRIVATE)
+                val r = hRow(myList)
+                r.addView(goldButton("▶ $label") {
+                    if (pr.getBoolean("game_fps_$pkg", true)) startOverlay()
+                    if (pr.getBoolean("game_sb_$pkg", false)) startSoundboard()
+                    bleepEnabled = pr.getBoolean("game_bleep_$pkg", true)
+                    pr.edit().putBoolean("bleep_on", bleepEnabled).apply()
+                    val intent = packageManager.getLaunchIntentForPackage(pkg)
+                    if (intent != null) { toast("$label khul raha hai Boss 🎮"); startActivity(intent) }
+                    else toast("$label installed nahi mila (uninstall ho gaya?)")
+                }, weight())
+                r.addView(ghostButton("✕") {
+                    val cur = myGames(); cur.remove(entry); saveMyGames(cur)
+                    toast("$label hata diya"); refreshMyGames()
+                }, weight())
+                val tr = hRow(myList)
+                listOf("⚡FPS" to "game_fps_$pkg", "🎛Sound" to "game_sb_$pkg", "🔇Bleep" to "game_bleep_$pkg")
+                    .forEach { (lbl, key) ->
+                        val def = key != "game_sb_$pkg"
+                        lateinit var tb: Button
+                        fun paint() { tb.text = "$lbl ${if (pr.getBoolean(key, def)) "ON" else "OFF"}" }
+                        tb = ghostButton("") {
+                            pr.edit().putBoolean(key, !pr.getBoolean(key, def)).apply(); paint()
+                        }
+                        paint(); tr.addView(tb, weight())
+                    }
+            }
+        }
+        refreshMyGames()
+        myCard.addView(goldButton("➕ Installed Apps Se Game Add Karo") {
+            try {
+                val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val apps = packageManager.queryIntentActivities(main, 0)
+                    .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                    .filter { it.first != packageName }.distinctBy { it.first }
+                    .sortedBy { it.second.lowercase() }
+                if (apps.isEmpty()) { toast("Koi app nahi mila Boss"); return@goldButton }
+                // Searchable full launchable-app picker
+                val shown = apps.toMutableList()
+                val adapter = android.widget.ArrayAdapter(this,
+                    android.R.layout.simple_list_item_1, shown.map { it.second }.toMutableList())
+                val listView = android.widget.ListView(this).apply { this.adapter = adapter }
+                val search = EditText(this).apply {
+                    hint = "🔍 Game/app search karo… (${apps.size} apps mile)"
+                    setHintTextColor(textDim); setTextColor(textMain); textSize = 15f
+                    setPadding(dp(14), dp(12), dp(14), dp(12)); background = glassChip()
+                }
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(8))
+                    addView(search)
+                    addView(listView, LinearLayout.LayoutParams(-1, dp(420)))
+                }
+                val dlg = android.app.AlertDialog.Builder(this)
+                    .setTitle("Game chuno Boss 🎮").setView(box)
+                    .setNegativeButton("Band Karo", null).create()
+                search.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(e: android.text.Editable?) {
+                        val q = e?.toString()?.trim()?.lowercase() ?: ""
+                        shown.clear()
+                        shown.addAll(if (q.isEmpty()) apps else apps.filter {
+                            it.second.lowercase().contains(q) || it.first.lowercase().contains(q) })
+                        adapter.clear(); adapter.addAll(shown.map { it.second }); adapter.notifyDataSetChanged()
+                    }
+                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                })
+                listView.setOnItemClickListener { _, _, which, _ ->
+                    if (which in shown.indices) {
+                        val (pkg, label) = shown[which]
+                        val cur = myGames(); cur.add("$pkg|$label"); saveMyGames(cur)
+                        refreshMyGames(); status("✅ $label Mere Games mein add ho gaya")
+                    }
+                    dlg.dismiss()
+                }
+                dlg.show()
+            } catch (e: Exception) { toast("App list nahi khuli: ${e.message}") }
+        })
+        val pkgInput = EditText(this).apply {
+            hint = "Ya package name likho (jaise com.roblox.client)"
+            setHintTextColor(textDim); setTextColor(textMain); textSize = 14f
+            setPadding(dp(12), dp(10), dp(12), dp(10)); background = glassChip()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        }
+        myCard.addView(pkgInput)
+        myCard.addView(ghostButton("➕ Package Name Se Add Karo") {
+            val pkg = pkgInput.text.toString().trim()
+            if (!Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$").matches(pkg)) { toast("Sahi package name likho Boss"); return@ghostButton }
+            val label = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (e: Exception) { pkg }
+            val cur = myGames(); cur.add("$pkg|$label"); saveMyGames(cur)
+            pkgInput.setText(""); refreshMyGames()
+            status("✅ $label add ho gaya" + if (label == pkg) " (installed mile to tap pe khulega)" else "")
+        })
+
         // ---- Gaming Toolkit ----
         val toolCard = card(root, "🧰 GAMING TOOLKIT")
         val trow1 = hRow(toolCard)
@@ -334,17 +446,14 @@ class MainActivity : Activity() {
             hint = "Apna word add karo (koi bhi language/script)"
             setHintTextColor(textDim); setTextColor(textMain); textSize = 14f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.parseColor("#5A4A1A"))
-            }
+            background = glassChip()
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
         bleepCard.addView(customInput)
         val crow = hRow(bleepCard)
         crow.addView(goldButton("➕ Word Add Karo") {
             val w = customInput.text.toString().trim()
-            if (w.isEmpty()) { toast("Pehle word likho Boss"); return@goldButton }
+            if (w.isEmpty() || w.length > 64) { toast("Word 1-64 character ka rakho Boss"); return@goldButton }
             val set = customWords(); set.add(w); saveCustomWords(set)
             customInput.setText("")
             status("✅ '$w' bleep list mein add ho gaya — ab ye word bhi beep hoga")
@@ -360,10 +469,7 @@ class MainActivity : Activity() {
             hint = "Agar auto-detect miss kare: jo bola tha wo yahan likho (optional)"
             setHintTextColor(textDim); setTextColor(textMain); textSize = 14f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.parseColor("#5A4A1A"))
-            }
+            background = glassChip()
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
         bleepCard.addView(transcriptInput)
@@ -399,6 +505,52 @@ class MainActivity : Activity() {
             stopService(Intent(this, SoundboardService::class.java)); toast("Soundboard band")
         }, weight())
 
+
+        // ---- Self-check / diagnostics ----
+        val diagCard = card(root, "🩺 SELF-CHECK (Bug Detector)")
+        diagCard.addView(note("App khud apni health check karega — permissions, mic, overlay, storage, saved games — Hinglish report milegi. Jo auto-fix ho sakta hai (cache saaf) wo khud kar dega, baaki ke liye sahi button bata dega."))
+        val diagText = TextView(this).apply {
+            setTextColor(textMain); textSize = 13.5f; setLineSpacing(0f, 1.35f)
+            text = "Check chalane ke liye neeche wala button dabao Boss 👇"
+        }
+        diagCard.addView(diagText)
+        diagCard.addView(goldButton("🩺 Self-Check Chalao + Auto-Fix") {
+            val sb = StringBuilder()
+            var ok = 0; var total = 0
+            fun line(good: Boolean, txt: String) {
+                total++; if (good) ok++
+                sb.append(if (good) "✅ " else "⚠ ").append(txt).append("\n")
+            }
+            line(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                "Mic permission " + if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) "mil gayi hai" else "NAHI hai — Record dabane pe maangega")
+            line(Settings.canDrawOverlays(this),
+                "Overlay permission " + if (Settings.canDrawOverlays(this)) "ON hai (FPS/Soundboard chalega)" else "OFF hai — FPS Overlay ON dabane pe settings khulegi")
+            val mic = try { newRecorder() } catch (e: Exception) { null }
+            line(mic != null, if (mic != null) "Mic test pass — recording ho sakti hai" else "Mic test fail — permission do ya dusri app mic use kar rahi hai")
+            try { mic?.release() } catch (e: Exception) {}
+            val freeMb = try { StatFs(filesDir.path).availableBytes / (1024 * 1024) } catch (e: Exception) { -1L }
+            line(freeMb > 200, "Storage free: ${if (freeMb >= 0) "$freeMb MB" else "pata nahi chala"}" + if (freeMb in 0..200) " — kam hai, Device Care se saaf karo" else "")
+            val gamesCount = getSharedPreferences("yaga", MODE_PRIVATE)
+                .getStringSet("my_games", emptySet())!!.size
+            line(true, "Mere Games mein $gamesCount game saved hain")
+            line(adminEnabled("admin_fps_enabled") && adminEnabled("admin_soundboard_enabled") && adminEnabled("admin_live_enabled"),
+                "Admin toggles: FPS/Soundboard/Live " +
+                if (adminEnabled("admin_fps_enabled") && adminEnabled("admin_soundboard_enabled") && adminEnabled("admin_live_enabled")) "sab ON" else "kuch OFF hain (Admin Panel se ON karo)")
+            // auto-fix: cache saaf
+            var freed = 0L
+            try {
+                fun sz(f: File?): Long = if (f == null || !f.exists()) 0 else
+                    if (f.isDirectory) f.listFiles()?.sumOf { sz(it) } ?: 0 else f.length()
+                freed = sz(cacheDir) + sz(externalCacheDir)
+                cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+            } catch (e: Exception) {}
+            sb.append("🧹 Auto-fix: app cache saaf kar diya (${freed / 1024} KB free)\n")
+            sb.append("\nResult: $ok/$total check pass " + if (ok == total) "— sab perfect hai Boss 👑" else "— upar ⚠ wale fix karo")
+            diagText.text = sb.toString()
+            status("🩺 Self-check complete: $ok/$total pass")
+        })
+
         // ---- Privacy & Security ----
         val privacyCard = card(root, "🛡 PRIVACY & SECURITY")
         privacyCard.addView(note(
@@ -422,25 +574,44 @@ class MainActivity : Activity() {
         }
         root.addView(statusText)
         root.addView(TextView(this).apply {
-            text = "YAGA Game Booster v0.3.0 • Made for Boss"
+            text = "YAGA Game Booster v0.3.1 • Made for Boss"
             setTextColor(textDim); textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0)
         })
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) })
+        setContentView(ScrollView(this).apply { background = glassBackdrop(); addView(root) })
         selectEffect(if (VoiceEffect.BABY.name !in disabledFx) VoiceEffect.BABY else VoiceEffect.values().firstOrNull { it.name !in disabledFx } ?: VoiceEffect.NORMAL)
         selectBleepLang(getSharedPreferences("yaga", MODE_PRIVATE).getString("bleep_locale", "hi-IN") ?: "hi-IN")
         startFpsMeter()
         refreshStats()
     }
 
+
+    // ---------- iPhone-style liquid glass GUI ----------
+    private fun glassBackdrop() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#2A0A3D"), bg, Color.parseColor("#0B1030"), Color.parseColor("#1A0530"))
+    )
+    private fun glassPanel() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#3DFFFFFF"), Color.parseColor("#1AFFFFFF"), Color.parseColor("#26B388FF"))
+    ).apply {
+        cornerRadius = dp(28).toFloat()
+        setStroke(dp(1), Color.parseColor("#59FFFFFF"))
+    }
+    private fun glassChip() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#33FFFFFF"), Color.parseColor("#14FFFFFF"))
+    ).apply {
+        cornerRadius = dp(22).toFloat()
+        setStroke(dp(1), Color.parseColor("#4DFFFFFF"))
+    }
+
     // ---------- UI helpers ----------
     private fun card(parent: LinearLayout, title: String): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(cardBg); cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.parseColor("#3A3218"))
-            }
+            background = glassPanel()
+            elevation = dp(6).toFloat()
             setPadding(dp(16), dp(14), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
         }
@@ -473,18 +644,17 @@ class MainActivity : Activity() {
         background = GradientDrawable().apply {
             colors = intArrayOf(Color.parseColor(theme.gradA), Color.parseColor(theme.gradB))
             orientation = GradientDrawable.Orientation.LEFT_RIGHT
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), Color.parseColor("#66FFFFFF"))
         }
+        elevation = dp(4).toFloat()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         setOnClickListener { onClick() }
     }
 
     private fun ghostButton(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label; setTextColor(goldBright); textSize = 13.5f; isAllCaps = false
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.parseColor("#5A4A1A"))
-        }
+        background = glassChip()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         setOnClickListener { onClick() }
     }

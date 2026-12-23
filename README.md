@@ -67,3 +67,13 @@ User will send more ideas (written via ChatGPT) — add then.
   SYSTEM_ALERT_WINDOW (optional overlays), KILL_BACKGROUND_PROCESSES (own).
   No analytics/tracking/third-party SDKs, no accessibility, cleartext off,
   services/activities not exported (except launcher), voice stays on-device.
+
+## v0.3.1 (2026-12-23)
+- App icon: Purple Eye mic logo (adaptive launcher icon, legacy mipmaps, in-app header/Admin Panel logo).
+- GUI: iPhone-style transparent liquid-glass design (glassmorphism translucent panels, glossy highlights, pill buttons) throughout main UI + Admin Panel.
+- Mere Games (Add Game): add any installed game/app from searchable full launcher-app picker or by package name; saved in-app list; per-game FPS overlay / Soundboard / Gaali Bleep toggles applied on launch; remove option.
+- Self-Check (Bug Detector): in-app diagnostics (mic/overlay permission, mic test, storage, saved games, admin toggles) with Hinglish report + auto cache-clean fix.
+- Universal APK: single APK, no architecture splits, min API 26 (Android 8.0+) — installs on any Android 8+ phone (allow 'install unknown apps' for sideload). No new permissions (app picker uses <queries> launcher intent, not QUERY_ALL_PACKAGES).
+
+## License
+Open source under the MIT License — see [LICENSE](LICENSE). Source: https://github.com/vinaybusiness864-web/yaga-game-booster

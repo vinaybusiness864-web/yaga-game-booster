@@ -60,17 +60,17 @@ class AdminActivity : Activity() {
     private fun checkPin(pin: String): Boolean {
         val salt = prefs.getString("admin_pin_salt", "") ?: ""
         val stored = prefs.getString("admin_pin_hash", "") ?: ""
-        return stored.isNotEmpty() && hashPin(pin, salt) == stored
+        return stored.isNotEmpty() && MessageDigest.isEqual(hashPin(pin, salt).toByteArray(), stored.toByteArray())
     }
     private fun validPin(pin: String) = pin.length in 4..8 && pin.all { it.isDigit() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg)
+            orientation = LinearLayout.VERTICAL; background = glassBackdrop()
             setPadding(dp(18), dp(22), dp(18), dp(28))
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) })
+        setContentView(ScrollView(this).apply { background = glassBackdrop(); addView(root) })
         showLock()
     }
 
@@ -197,7 +197,7 @@ class AdminActivity : Activity() {
         val wr = hRow(wordCard)
         wr.addView(goldButton("➕ Add Karo") {
             val w = wordInput.text.toString().trim()
-            if (w.isEmpty()) { toast("Pehle word likho Boss"); return@goldButton }
+            if (w.isEmpty() || w.length > 64) { toast("Word 1-64 character ka rakho Boss"); return@goldButton }
             val s = prefs.getStringSet("custom_bleep_words", emptySet())!!.toMutableSet()
             s.add(w); prefs.edit().putStringSet("custom_bleep_words", s).apply()
             toast("✅ '$w' add ho gaya"); showPanel()
@@ -242,7 +242,7 @@ class AdminActivity : Activity() {
         val version = try {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (e: Exception) { "0.3.0" }
+        } catch (e: Exception) { "0.3.1" }
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val overlayOk = Settings.canDrawOverlays(this)
         infoCard.addView(TextView(this).apply {
@@ -302,7 +302,7 @@ class AdminActivity : Activity() {
 
         root.addView(ghostButton("🔒 Lock Karo + Wapas") { finish() })
         root.addView(TextView(this).apply {
-            text = "YAGA Game Booster v0.3.0 • Admin Panel • Made for Boss 👑"
+            text = "YAGA Game Booster v0.3.1 • Admin Panel • Made for Boss 👑"
             setTextColor(textDim); textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
     }
@@ -310,7 +310,7 @@ class AdminActivity : Activity() {
     // ---------- Export / Import ----------
     private fun settingsJson(): JSONObject {
         val o = JSONObject()
-        o.put("app", "yaga-game-booster"); o.put("version", "0.3.0")
+        o.put("app", "yaga-game-booster"); o.put("version", "0.3.1")
         o.put("bleep_on", prefs.getBoolean("bleep_on", true))
         o.put("admin_live_enabled", prefs.getBoolean("admin_live_enabled", true))
         o.put("admin_soundboard_enabled", prefs.getBoolean("admin_soundboard_enabled", true))
@@ -370,8 +370,10 @@ class AdminActivity : Activity() {
         if (requestCode != 201 || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+            val bytes = contentResolver.openInputStream(uri)?.readBytes()
                 ?: throw Exception("File padhi nahi gayi")
+            if (bytes.size > 262144) throw Exception("File bahut badi hai (max 256KB)")
+            val text = String(bytes, Charsets.UTF_8)
             val o = JSONObject(text)
             if (o.optString("app") != "yaga-game-booster") { toast("Ye YAGA settings file nahi hai Boss"); return }
             val e = prefs.edit()
@@ -380,14 +382,16 @@ class AdminActivity : Activity() {
             e.putBoolean("admin_soundboard_enabled", o.optBoolean("admin_soundboard_enabled", true))
             e.putBoolean("admin_fps_enabled", o.optBoolean("admin_fps_enabled", true))
             e.putInt("theme_idx", o.optInt("theme_idx", 0).coerceIn(0, 2))
-            e.putString("reactor_color", o.optString("reactor_color", "#FFD700"))
-            e.putString("bleep_locale", o.optString("bleep_locale", "hi-IN"))
+            e.putString("reactor_color", o.optString("reactor_color", "#FFD700")
+                .takeIf { Regex("^#[0-9A-Fa-f]{6}$").matches(it) } ?: "#FFD700")
+            e.putString("bleep_locale", o.optString("bleep_locale", "hi-IN")
+                .takeIf { Regex("^[a-z]{2,3}-[A-Z]{2}$").matches(it) } ?: "hi-IN")
             fun arr(key: String): Set<String> {
                 val a = o.optJSONArray(key) ?: return emptySet()
-                return (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
+                return (0 until minOf(a.length(), 500)).map { a.optString(it).trim() }.filter { it.isNotEmpty() && it.length <= 64 }.toSet()
             }
             e.putStringSet("custom_bleep_words", arr("custom_bleep_words"))
-            e.putStringSet("disabled_effects", arr("disabled_effects"))
+            e.putStringSet("disabled_effects", arr("disabled_effects").filter { w -> VoiceEffect.values().any { it.name == w } }.toSet())
             e.apply()
             toast("✅ Settings import ho gayi Boss — app dobara kholo")
             showPanel()
@@ -408,13 +412,25 @@ class AdminActivity : Activity() {
         else -> "$bytes B"
     }
 
+
+    // iPhone-style liquid glass GUI
+    private fun glassBackdrop() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#2A0A3D"), bg, Color.parseColor("#0B1030"), Color.parseColor("#1A0530")))
+    private fun glassPanel() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#3DFFFFFF"), Color.parseColor("#1AFFFFFF"), Color.parseColor("#26B388FF"))
+    ).apply { cornerRadius = dp(28).toFloat(); setStroke(dp(1), Color.parseColor("#59FFFFFF")) }
+    private fun glassChip() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.parseColor("#33FFFFFF"), Color.parseColor("#14FFFFFF"))
+    ).apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.parseColor("#4DFFFFFF")) }
+
     private fun card(title: String): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(cardBg); cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.parseColor("#3A3218"))
-            }
+            background = glassPanel()
+            elevation = dp(6).toFloat()
             setPadding(dp(16), dp(14), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
         }
@@ -449,10 +465,7 @@ class AdminActivity : Activity() {
     }
     private fun ghostButton(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label; setTextColor(goldBright); textSize = 13.5f; isAllCaps = false
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.parseColor("#5A4A1A"))
-        }
+        background = glassChip()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         setOnClickListener { onClick() }
     }
@@ -470,19 +483,13 @@ class AdminActivity : Activity() {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.parseColor("#5A4A1A"))
-        }
+        background = glassChip()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
     }
     private fun textField(hintText: String) = EditText(this).apply {
         hint = hintText; setHintTextColor(textDim); setTextColor(textMain); textSize = 14f
         setPadding(dp(12), dp(10), dp(12), dp(10))
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E1E2A")); cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.parseColor("#5A4A1A"))
-        }
+        background = glassChip()
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
     }
 }
